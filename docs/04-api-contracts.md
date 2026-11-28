@@ -88,6 +88,34 @@ documentation.
 Admin creation should be provisioned/seeded initially, not open public
 registration.
 
+### Customer registration
+
+`POST /api/v1/auth/register`
+
+Request:
+
+```json
+{
+  "email": "customer@example.com",
+  "password": "a-long-password-value"
+}
+```
+
+The service trims and lowercases the email before validation and storage.
+Passwords must contain 15 to 128 characters and are stored only as
+Argon2id hashes. Additional request fields, including `role`, are rejected.
+
+Success is `201 Created` with a `data` object containing `id`, `email`,
+`role`, and `createdAt`. The role is always `CUSTOMER`; registration does
+not issue authentication tokens.
+
+Invalid input returns `400` using the standard error response. An email
+that is already registered returns `409 Conflict` with a generic
+email-already-registered message.
+
+Apply registration rate limiting at the API Gateway before exposing this
+route publicly. Do not expose the internal Order Service port directly.
+
 Refresh sessions use opaque rotating refresh credentials. The refresh
 endpoint accepts the refresh credential and returns a new short-lived
 access token plus a newly rotated refresh credential. The previous
