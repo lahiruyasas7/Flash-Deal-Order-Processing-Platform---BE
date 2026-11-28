@@ -1,20 +1,17 @@
-import * as argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { validateEnvironment } from '../src/config/environment.validation.js';
 import { provisionInitialAdministrator } from '../src/prisma/initial-admin-provisioning.js';
-import { ZodError, z } from 'zod';
-
-const adminEmailSchema = z
-  .string()
-  .trim()
-  .email()
-  .transform((email) => email.toLowerCase());
-const adminPasswordSchema = z.string().min(15);
+import { Argon2PasswordHasher } from '../src/auth/argon2-password-hasher.service.js';
+import {
+  normalizedEmailSchema,
+  passwordSchema,
+} from '../src/auth/auth.schemas.js';
+import { ZodError } from 'zod';
 
 async function runSeed(): Promise<void> {
   const { ORDER_DATABASE_URL } = validateEnvironment(process.env);
-  const emailResult = adminEmailSchema.safeParse(
+  const emailResult = normalizedEmailSchema.safeParse(
     process.env.INITIAL_ADMIN_EMAIL,
   );
   if (!emailResult.success) {
@@ -24,6 +21,7 @@ async function runSeed(): Promise<void> {
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: ORDER_DATABASE_URL }),
   });
+  const passwordHasher = new Argon2PasswordHasher();
 
   try {
     await prisma.$connect();
@@ -31,19 +29,18 @@ async function runSeed(): Promise<void> {
     const result = await provisionInitialAdministrator({
       email: emailResult.data,
       loadPassword: () => {
-        const passwordResult = adminPasswordSchema.safeParse(
+        const passwordResult = passwordSchema.safeParse(
           process.env.INITIAL_ADMIN_PASSWORD,
         );
         if (!passwordResult.success) {
           throw new Error(
-            'INITIAL_ADMIN_PASSWORD must be at least 15 characters.',
+            'INITIAL_ADMIN_PASSWORD must be between 15 and 128 characters.',
           );
         }
 
         return passwordResult.data;
       },
-      hashPassword: (password) =>
-        argon2.hash(password, { type: argon2.argon2id }),
+      hashPassword: (password) => passwordHasher.hash(password),
       store: {
         findUserRole: async (email) =>
           prisma.user.findUnique({
