@@ -123,7 +123,7 @@ later in the 24.x line), npm 10+, and Docker Compose v2.
 6. After applying the Order Service migrations, provision the initial
    administrator by setting `INITIAL_ADMIN_EMAIL` and
    `INITIAL_ADMIN_PASSWORD` in your local `.env`. Use a password of
-   at least 15 characters; the seed hashes it with Argon2id and never
+   15 to 128 characters; the seed hashes it with Argon2id and never
    logs it. After provisioning, remove the password from `.env`. The
    operation is idempotent: an existing administrator is left unchanged,
    and an existing customer account is not promoted.
