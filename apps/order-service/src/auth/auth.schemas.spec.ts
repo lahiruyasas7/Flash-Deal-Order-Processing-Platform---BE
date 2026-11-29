@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  loginRequestSchema,
   normalizedEmailSchema,
   passwordSchema,
   registerRequestSchema,
@@ -43,5 +44,23 @@ describe('registration request validation', () => {
     expect(() =>
       pipe.transform({ email: 'invalid', password: 'short' }),
     ).toThrow('Validation failed');
+  });
+
+  it('validates login email and password without changing the password', () => {
+    expect(
+      loginRequestSchema.parse({
+        email: 'Customer@Example.com',
+        password: ' exact password ',
+      }),
+    ).toEqual({
+      email: 'customer@example.com',
+      password: ' exact password ',
+    });
+    expect(() =>
+      loginRequestSchema.parse({
+        email: 'customer@example.com',
+        password: '',
+      }),
+    ).toThrow();
   });
 });
