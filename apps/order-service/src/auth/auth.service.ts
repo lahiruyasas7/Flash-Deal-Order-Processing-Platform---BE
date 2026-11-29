@@ -1,7 +1,27 @@
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { UserRole } from '../generated/prisma/client.js';
 import { AUTH_REPOSITORY, type AuthRepository } from './auth.repository.js';
 import { Argon2PasswordHasher } from './argon2-password-hasher.service.js';
-import type { RegisterRequest } from './auth.schemas.js';
+import type { LoginRequest, RegisterRequest } from './auth.schemas.js';
+
+const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
+
+interface AccessTokenClaims {
+  sub: string;
+  role: UserRole;
+}
+
+interface AccessTokenSigner {
+  signAsync(payload: AccessTokenClaims): Promise<string>;
+}
 
 function isUniqueConstraintViolation(error: unknown): boolean {
   return (
@@ -16,7 +36,11 @@ function isUniqueConstraintViolation(error: unknown): boolean {
 export class AuthService {
   constructor(
     @Inject(AUTH_REPOSITORY) private readonly repository: AuthRepository,
-    private readonly passwordHasher: Argon2PasswordHasher,
+    private readonly passwordHasher: Pick<
+      Argon2PasswordHasher,
+      'hash' | 'verify'
+    >,
+    private readonly jwtService: AccessTokenSigner,
   ) {}
 
   async register(input: RegisterRequest) {
@@ -35,5 +59,48 @@ export class AuthService {
 
       throw error;
     }
+  }
+
+  async login(input: LoginRequest) {
+    const user = await this.repository.findUserForLogin(input.email);
+    const passwordMatches = await this.passwordHasher.verify(
+      input.password,
+      user?.passwordHash ?? null,
+    );
+
+    if (!user || !passwordMatches) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
+    }
+
+    const refreshCredential = randomBytes(32).toString('base64url');
+    const refreshTokenHash = createHash('sha256')
+      .update(refreshCredential)
+      .digest('hex');
+    const refreshExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const familyId = randomUUID();
+
+    const accessToken = await this.jwtService.signAsync({
+      sub: user.id,
+      role: user.role,
+    });
+
+    await this.repository.createRefreshSession({
+      userId: user.id,
+      refreshTokenHash,
+      familyId,
+      expiresAt: refreshExpiresAt,
+    });
+
+    return {
+      accessToken,
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      refreshCredential,
+      refreshExpiresAt,
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+      },
+    };
   }
 }

@@ -16,4 +16,12 @@ export const registerRequestSchema = z
   })
   .strict();
 
+export const loginRequestSchema = z
+  .object({
+    email: normalizedEmailSchema,
+    password: z.string().min(1).max(128),
+  })
+  .strict();
+
 export type RegisterRequest = z.output<typeof registerRequestSchema>;
+export type LoginRequest = z.output<typeof loginRequestSchema>;

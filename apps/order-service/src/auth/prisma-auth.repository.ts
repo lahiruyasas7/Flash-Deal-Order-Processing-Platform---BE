@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { AuthRepository, RegisteredCustomer } from './auth.repository.js';
+import type {
+  AuthRepository,
+  LoginUser,
+  NewRefreshSession,
+  RegisteredCustomer,
+} from './auth.repository.js';
 
 @Injectable()
 export class PrismaAuthRepository implements AuthRepository {
@@ -22,6 +27,24 @@ export class PrismaAuthRepository implements AuthRepository {
         role: true,
         createdAt: true,
       },
+    });
+  }
+
+  findUserForLogin(email: string): Promise<LoginUser | null> {
+    return this.prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        passwordHash: true,
+      },
+    });
+  }
+
+  async createRefreshSession(session: NewRefreshSession): Promise<void> {
+    await this.prisma.refreshSession.create({
+      data: session,
     });
   }
 }
