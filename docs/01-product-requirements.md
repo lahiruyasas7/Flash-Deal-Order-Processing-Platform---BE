@@ -15,97 +15,97 @@ unreliable distributed communication.
 
 ### Administrator
 
--   Sign in securely.
--   Create, edit, publish, schedule, and end deals.
--   View deals and their inventory counters.
--   View orders and payment statuses.
+- Sign in securely.
+- Create, edit, publish, schedule, and end deals.
+- View deals and their inventory counters.
+- View orders and payment statuses.
 
 ### Customer
 
--   Register and sign in.
--   Browse active deals.
--   View deal details and remaining stock.
--   Place an order.
--   Complete payment through PayHere Sandbox.
--   View order history and order details.
--   Access an invoice for a successfully paid order (PDF generation may
-    be implemented after the core payment flow).
+- Register and sign in.
+- Browse active deals.
+- View deal details and remaining stock.
+- Place an order.
+- Complete payment through PayHere Sandbox.
+- View order history and order details.
+- Access an invoice for a successfully paid order (PDF generation may
+  be implemented after the core payment flow).
 
 ## 3. MVP features
 
 ### Authentication and authorization
 
--   Customer registration and login.
--   Administrator login / provisioned admin account.
--   JWT-based authentication.
--   Role-based authorization (`ADMIN`, `CUSTOMER`).
--   Passwords stored using a secure password hashing algorithm.
--   Access tokens are short-lived.
--   Refresh tokens are rotating, revocable, and stored only as hashes.
--   Refresh-session reuse is detected and revoked.
--   Logout revokes the presented refresh session.
+- Customer registration and login.
+- Administrator login / provisioned admin account.
+- JWT-based authentication.
+- Role-based authorization (`ADMIN`, `CUSTOMER`).
+- Passwords stored using a secure password hashing algorithm.
+- Access tokens are short-lived.
+- Refresh tokens are rotating, revocable, and stored only as hashes.
+- Refresh-session reuse is detected and revoked.
+- Logout revokes the presented refresh session.
 
 ### Deal management
 
--   Admin can create and update deals.
--   A deal has a title, description, original price, deal price, stock
-    quantity, start time, end time, and status.
--   Customers can only purchase a deal while it is active and within its
-    configured time window.
--   Deal price and relevant product/deal details are snapshotted onto an
-    order at purchase time.
+- Admin can create and update deals.
+- A deal has a title, description, original price, deal price, stock
+  quantity, start time, end time, and status.
+- Customers can only purchase a deal while it is active and within its
+  configured time window.
+- Deal price and relevant product/deal details are snapshotted onto an
+  order at purchase time.
 
 ### Deal discovery
 
--   Customers can list currently active deals.
--   Customers can view deal details.
--   Remaining stock is displayed as informational data; it is not a
-    guarantee that stock will still be available at checkout.
+- Customers can list currently active deals.
+- Customers can view deal details.
+- Remaining stock is displayed as informational data; it is not a
+  guarantee that stock will still be available at checkout.
 
 ### Orders and inventory
 
--   Customer can create an order for a deal and quantity.
--   Inventory reservation must be atomic and concurrency-safe.
--   Order creation and inventory reservation must be consistent.
--   An order begins in `PENDING_PAYMENT`.
--   A reservation expires 15 minutes after order creation (confirmed
-    MVP default).
--   A reservation can be released only once.
--   A successful verified payment must not be lost merely because a
-    timeout worker races with the payment notification; late-payment
-    handling must be explicit.
--   A customer is limited to 2 units across paid purchases and active
-    reservations for one deal.
+- Customer can create an order for a deal and quantity.
+- Inventory reservation must be atomic and concurrency-safe.
+- Order creation and inventory reservation must be consistent.
+- An order begins in `PENDING_PAYMENT`.
+- A reservation expires 15 minutes after order creation (confirmed
+  MVP default).
+- A reservation can be released only once.
+- A successful verified payment must not be lost merely because a
+  timeout worker races with the payment notification; late-payment
+  handling must be explicit.
+- A customer is limited to 2 units across paid purchases and active
+  reservations for one deal.
 
 ### Payments
 
--   Integrate PayHere Sandbox.
--   Create a payment attempt for an order.
--   Redirect the customer to PayHere checkout using the provider's
-    supported flow.
--   Handle the server-to-server payment notification.
--   Verify the notification according to PayHere's current integration
-    specification and merchant configuration.
--   Do not trust the browser return URL as proof of payment.
--   Process duplicate notifications idempotently.
--   Do not confirm an order unless a successful payment has been
-    verified.
+- Integrate PayHere Sandbox.
+- Create a payment attempt for an order.
+- Redirect the customer to PayHere checkout using the provider's
+  supported flow.
+- Handle the server-to-server payment notification.
+- Verify the notification according to PayHere's current integration
+  specification and merchant configuration.
+- Do not trust the browser return URL as proof of payment.
+- Process duplicate notifications idempotently.
+- Do not confirm an order unless a successful payment has been
+  verified.
 
 ### Notifications
 
--   Notification Service consumes order/payment events from RabbitMQ.
--   Send email for relevant order/payment outcomes.
--   Store notification status/history in the Notification Service
-    database.
--   Initial email provider: Mailtrap or another SMTP testing provider.
+- Notification Service consumes order/payment events from RabbitMQ.
+- Send email for relevant order/payment outcomes.
+- Store notification status/history in the Notification Service
+  database.
+- Initial email provider: Mailtrap or another SMTP testing provider.
 
 ### Invoices
 
--   Generate or expose an invoice PDF for a paid order.
--   This is a secondary MVP feature and should be implemented after the
-    order/payment lifecycle is reliable.
--   Invoice values must come from the immutable order snapshot, not the
-    current deal record.
+- Generate or expose an invoice PDF for a paid order.
+- This is a secondary MVP feature and should be implemented after the
+  order/payment lifecycle is reliable.
+- Invoice values must come from the immutable order snapshot, not the
+  current deal record.
 
 ## 4. Core business rules
 
@@ -136,11 +136,11 @@ unreliable distributed communication.
 
 ### Deal
 
--   `DRAFT`
--   `SCHEDULED`
--   `ACTIVE`
--   `ENDED`
--   `CANCELLED`
+- `DRAFT`
+- `SCHEDULED`
+- `ACTIVE`
+- `ENDED`
+- `CANCELLED`
 
 Deal status is the lifecycle authority. Scheduled activation and ending
 are performed by a worker. Public deal listing uses only
@@ -168,11 +168,11 @@ its start.
 
 ### Order
 
--   `PENDING_PAYMENT`
--   `PAID`
--   `RECONCILIATION_REQUIRED`
--   `EXPIRED`
--   `CANCELLED`
+- `PENDING_PAYMENT`
+- `PAID`
+- `RECONCILIATION_REQUIRED`
+- `EXPIRED`
+- `CANCELLED`
 
 `PAYMENT_FAILED` is not an order status. A provider failure applies only
 to the individual payment attempt and leaves the order
@@ -188,11 +188,11 @@ reservation cannot be released twice.
 
 ### Payment attempt
 
--   `PENDING`
--   `SUCCESS`
--   `FAILED`
--   `CANCELLED`
--   `EXPIRED`
+- `PENDING`
+- `SUCCESS`
+- `FAILED`
+- `CANCELLED`
+- `EXPIRED`
 
 An order may have multiple payment attempts, but at most one successful
 payment may settle the order.
@@ -202,60 +202,60 @@ documents.
 
 ### Reservation
 
--   `ACTIVE`
--   `COMMITTED`
--   `RELEASED`
--   `EXPIRED`
+- `ACTIVE`
+- `COMMITTED`
+- `RELEASED`
+- `EXPIRED`
 
 ## 6. Out of scope
 
--   Shopping cart and multi-deal checkout
--   Coupons and promotions beyond the deal price
--   Shipping and delivery tracking
--   Product reviews and ratings
--   Multiple sellers/vendors
--   Multiple payment gateways
--   Automated refunds and chargebacks
--   Mobile applications
--   Kubernetes
--   Advanced analytics and recommendation systems
+- Shopping cart and multi-deal checkout
+- Coupons and promotions beyond the deal price
+- Shipping and delivery tracking
+- Product reviews and ratings
+- Multiple sellers/vendors
+- Multiple payment gateways
+- Automated refunds and chargebacks
+- Mobile applications
+- Kubernetes
+- Advanced analytics and recommendation systems
 
 ## 7. Acceptance criteria
 
 ### Deal management
 
--   Admin-only endpoints reject customer access.
--   Invalid price, stock, and date ranges are rejected.
--   Customers cannot purchase scheduled, ended, cancelled, or draft
-    deals.
+- Admin-only endpoints reject customer access.
+- Invalid price, stock, and date ranges are rejected.
+- Customers cannot purchase scheduled, ended, cancelled, or draft
+  deals.
 
 ### Inventory concurrency
 
--   Given stock of 10 and many concurrent requests, successful
-    reservations never exceed 10 units.
--   Rejected requests do not decrement stock.
--   Releasing one reservation twice does not increase available stock
-    twice.
+- Given stock of 10 and many concurrent requests, successful
+  reservations never exceed 10 units.
+- Rejected requests do not decrement stock.
+- Releasing one reservation twice does not increase available stock
+  twice.
 
 ### Payment
 
--   Browser redirect alone cannot mark an order paid.
--   A valid success notification marks the payment attempt successful
-    and order paid exactly once.
--   Duplicate notifications do not duplicate state transitions or side
-    effects.
--   A failed or expired payment releases stock according to the defined
-    state machine.
--   Late success after reservation expiry follows a documented
-    reconciliation path.
+- Browser redirect alone cannot mark an order paid.
+- A valid success notification marks the payment attempt successful
+  and order paid exactly once.
+- Duplicate notifications do not duplicate state transitions or side
+  effects.
+- A failed or expired payment releases stock according to the defined
+  state machine.
+- Late success after reservation expiry follows a documented
+  reconciliation path.
 
 ### Messaging
 
--   Events are published only after the relevant database transaction
-    commits.
--   Consumers safely handle duplicate deliveries.
--   Failed messages are retried with bounded attempts and eventually
-    routed to a dead-letter queue.
+- Events are published only after the relevant database transaction
+  commits.
+- Consumers safely handle duplicate deliveries.
+- Failed messages are retried with bounded attempts and eventually
+  routed to a dead-letter queue.
 
 ## 8. Confirmed decisions and deferred decisions
 
@@ -274,9 +274,13 @@ Confirmed MVP decisions:
 - Authentication: short-lived access tokens, rotating refresh tokens,
   and revocable refresh sessions.
 
+Confirmed authentication policy:
+
+- Access JWT lifetime: 15 minutes.
+- Refresh-session lifetime: 7 days.
+
 Deferred implementation decisions:
 
-- Exact refresh access-token lifetime and refresh-token lifetime.
 - Exact PayHere checkout mode and all merchant/configuration fields.
 - The official callback verification method and stable notification key.
 - Whether PDF invoice generation is included in the first release or
