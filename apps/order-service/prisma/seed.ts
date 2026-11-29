@@ -1,6 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
-import { validateEnvironment } from '../src/config/environment.validation.js';
+import { validateDatabaseEnvironment } from '../src/config/environment.validation.js';
 import { provisionInitialAdministrator } from '../src/prisma/initial-admin-provisioning.js';
 import { Argon2PasswordHasher } from '../src/auth/argon2-password-hasher.service.js';
 import {
@@ -10,7 +10,7 @@ import {
 import { ZodError } from 'zod';
 
 async function runSeed(): Promise<void> {
-  const { ORDER_DATABASE_URL } = validateEnvironment(process.env);
+  const { ORDER_DATABASE_URL } = validateDatabaseEnvironment(process.env);
   const emailResult = normalizedEmailSchema.safeParse(
     process.env.INITIAL_ADMIN_EMAIL,
   );
