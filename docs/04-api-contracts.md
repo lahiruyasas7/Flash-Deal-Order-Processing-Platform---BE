@@ -6,14 +6,14 @@ envelopes before implementation. All public routes are versioned under
 
 ## 1. Conventions
 
--   JSON request/response bodies.
--   UUIDs for internal resource identifiers.
--   ISO-8601 timestamps with timezone.
--   Decimal money values serialized as strings to avoid floating-point
-    ambiguity.
--   Consistent error response:
+- JSON request/response bodies.
+- UUIDs for internal resource identifiers.
+- ISO-8601 timestamps with timezone.
+- Decimal money values serialized as strings to avoid floating-point
+  ambiguity.
+- Consistent error response:
 
-``` json
+```json
 {
   "statusCode": 400,
   "message": "Validation failed",
@@ -21,9 +21,9 @@ envelopes before implementation. All public routes are versioned under
 }
 ```
 
--   List response:
+- List response:
 
-``` json
+```json
 {
   "data": [],
   "meta": {
@@ -35,8 +35,8 @@ envelopes before implementation. All public routes are versioned under
 }
 ```
 
--   Never expose internal stack traces or secrets.
--   Customer resource access must enforce ownership on the server.
+- Never expose internal stack traces or secrets.
+- Customer resource access must enforce ownership on the server.
 
 ## 1A. Swagger and OpenAPI
 
@@ -78,15 +78,119 @@ documentation.
 
 ## 2. Authentication
 
-  Method   Route              Access               Purpose
-  -------- ------------------ -------------------- ------------------------
-  POST     `/auth/register`   Public               Register customer
-  POST     `/auth/login`      Public               Login
-  POST     `/auth/refresh`    Refresh credential   Rotate/refresh tokens
-  POST     `/auth/logout`     Authenticated        Revoke refresh session
+Method Route Access Purpose
+
+---
+
+POST `/auth/register` Public Register customer
+POST `/auth/login` Public Login
+POST `/auth/refresh` Refresh credential Rotate/refresh tokens
+POST `/auth/logout` Authenticated Revoke refresh session
 
 Admin creation should be provisioned/seeded initially, not open public
 registration.
+
+### Customer registration
+
+`POST /api/v1/auth/register`
+
+Request:
+
+```json
+{
+  "email": "customer@example.com",
+  "password": "a-long-password-value"
+}
+```
+
+The service trims and lowercases the email before validation and storage.
+Passwords must contain 15 to 128 characters and are stored only as
+Argon2id hashes. Additional request fields, including `role`, are rejected.
+
+Success is `201 Created` with a `data` object containing `id`, `email`,
+`role`, and `createdAt`. The role is always `CUSTOMER`; registration does
+not issue authentication tokens.
+
+Invalid input returns `400` using the standard error response. An email
+that is already registered returns `409 Conflict` with a generic
+email-already-registered message.
+
+Apply registration rate limiting at the API Gateway before exposing this
+route publicly. Do not expose the internal Order Service port directly.
+
+### Login
+
+`POST /api/v1/auth/login`
+
+Request:
+
+```json
+{
+  "email": "customer@example.com",
+  "password": "the-account-password"
+}
+```
+
+The email is trimmed and lowercased before lookup. Invalid credentials
+return the same `401 Unauthorized` response (`Invalid email or
+password.`), whether the email is unknown or the password is incorrect.
+
+Success is `200 OK` with `data.accessToken`, `data.tokenType` (`Bearer`),
+`data.expiresIn` (seconds), and a safe `data.user` profile. The access JWT
+uses HS256, contains the user ID (`sub`) and role, and expires after 15
+minutes. The response includes `Cache-Control: no-store`.
+
+Login also sets a cryptographically random opaque refresh credential in
+the `refresh_token` cookie. The cookie is `HttpOnly`, `SameSite=Lax`, and
+scoped to `/api/v1/auth`; `Secure` is enabled outside local development.
+The refresh credential is never included in the JSON response or stored
+in plaintext. The Order Service stores its SHA-256 hash in
+`RefreshSession`, with a seven-day expiry and a new session-family ID.
+
+Configure `ACCESS_TOKEN_SECRET` with at least 32 random bytes. Keep it
+separate from database credentials and do not commit it. Apply login rate
+limiting at the API Gateway before exposing this route publicly.
+The browser `Origin` must exactly match a configured
+`AUTH_ALLOWED_ORIGINS` value; requests with missing or unapproved origins
+are rejected.
+
+### Refresh
+
+`POST /api/v1/auth/refresh`
+
+The request has no JSON body. It requires the `refresh_token` HttpOnly
+cookie and an `Origin` header exactly matching one of the configured
+`AUTH_ALLOWED_ORIGINS`. Missing or unapproved origins are rejected.
+
+On success, return `200 OK` with the newly issued access token in the
+standard login response shape and rotate the `refresh_token` cookie. The
+new opaque credential is generated from cryptographically secure random
+bytes; only its SHA-256 hash is stored. Its refresh-session row keeps the
+same `familyId`, and the previous row becomes `ROTATED` with a link to
+its replacement. Both credentials use a seven-day expiry from issuance.
+
+Missing, malformed, unknown, or expired credentials return the same
+`401 Unauthorized` response. Reuse of a rotated or revoked credential
+revokes all active sessions in its family. Rotation uses a conditional
+database update so concurrent use cannot create multiple valid successors;
+clients should avoid parallel refresh requests.
+
+### Logout
+
+`POST /api/v1/auth/logout`
+
+The request has no JSON body. It requires an `Origin` header exactly
+matching a configured `AUTH_ALLOWED_ORIGINS` value. The refresh cookie is
+used to identify the login family; the access JWT is not required.
+
+The endpoint returns `204 No Content` and clears the `refresh_token`
+cookie. When the cookie identifies a session, all active refresh sessions
+in that login family are revoked, including a successor created by a
+concurrent refresh. Missing, malformed, or unknown credentials are
+handled idempotently: no session is changed, but the cookie is cleared
+and the endpoint still returns `204`. A known expired, rotated, or
+revoked session still identifies its family for logout. Database failures
+are not suppressed.
 
 Refresh sessions use opaque rotating refresh credentials. The refresh
 endpoint accepts the refresh credential and returns a new short-lived
@@ -107,78 +211,84 @@ for cookie-authenticated state-changing endpoints.
 Login/refresh returns the access token in the JSON response. Logout
 clears the refresh cookie and revokes the server-side refresh session.
 Revoking refresh sessions does not immediately invalidate existing
-stateless access tokens; access tokens should expire in 15 minutes
-(proposed). The refresh-token lifetime is deferred for confirmation.
+stateless access tokens; access tokens expire in 15 minutes. Refresh
+sessions expire after seven days.
 
 ## 3. Deals
 
-  ----------------------------------------------------------------------------------------
-  Method            Route                             Access            Purpose
-  ----------------- --------------------------------- ----------------- ------------------
-  GET               `/deals`                          Public            List active deals
+---
 
-  GET               `/deals/:dealId`                  Public            Deal details
+Method Route Access Purpose
 
-  POST              `/admin/deals`                    ADMIN             Create deal
+---
 
-  PATCH             `/admin/deals/:dealId`            ADMIN             Update allowed
-                                                                        fields
+GET `/deals` Public List active deals
 
-  POST              `/admin/deals/:dealId/activate`   ADMIN             Activate/publish
-                                                                        deal
+GET `/deals/:dealId` Public Deal details
 
-  POST              `/admin/deals/:dealId/end`        ADMIN             End deal
+POST `/admin/deals` ADMIN Create deal
+
+PATCH `/admin/deals/:dealId` ADMIN Update allowed
+fields
+
+POST `/admin/deals/:dealId/activate` ADMIN Activate/publish
+deal
+
+POST `/admin/deals/:dealId/end` ADMIN End deal
 
     POST              `/admin/deals/:dealId/cancel`     ADMIN             Cancel deal
 
-  GET               `/admin/deals`                    ADMIN             Admin deal listing
-  ----------------------------------------------------------------------------------------
+GET `/admin/deals` ADMIN Admin deal listing
+----------------------------------------------------------------------------------------
 
-  The lifecycle rules are:
+The lifecycle rules are:
 
-  - `DRAFT`: all deal fields may be updated or cancelled.
-  - `SCHEDULED`: all deal fields may be updated, subject to validation;
-    it may be activated early, ended, or cancelled.
-  - `ACTIVE`: descriptive fields may be updated; price and inventory
-    fields are immutable; it may be ended or cancelled.
-  - `ENDED` and `CANCELLED`: business fields are immutable and lifecycle
-    actions are rejected.
+- `DRAFT`: all deal fields may be updated or cancelled.
+- `SCHEDULED`: all deal fields may be updated, subject to validation;
+  it may be activated early, ended, or cancelled.
+- `ACTIVE`: descriptive fields may be updated; price and inventory
+  fields are immutable; it may be ended or cancelled.
+- `ENDED` and `CANCELLED`: business fields are immutable and lifecycle
+  actions are rejected.
 
-  Deal cancellation rejects future orders but does not release existing
-  reservations or alter paid orders. Active reservations continue to their
-  normal expiry or explicit order-cancellation workflow.
+Deal cancellation rejects future orders but does not release existing
+reservations or alter paid orders. Active reservations continue to their
+normal expiry or explicit order-cancellation workflow.
 
 ## 4. Orders and payment
 
-  -------------------------------------------------------------------------------------------
-  Method            Route                                 Access            Purpose
-  ----------------- ------------------------------------- ----------------- -----------------
-  POST              `/orders`                             CUSTOMER          Create order and
-                                                                            reserve inventory
+---
 
-  GET               `/orders`                             CUSTOMER          List current
-                                                                            customer's orders
+Method Route Access Purpose
 
-  GET               `/orders/:orderId`                    Owner / ADMIN     Order details
+---
 
-  POST              `/orders/:orderId/payment-attempts`   Owner             Start a payment
-                                                                            attempt
+POST `/orders` CUSTOMER Create order and
+reserve inventory
 
-  GET               `/orders/:orderId/payment-status`     Owner / ADMIN     Read current
-                                                                            payment/order
-                                                                            status
+GET `/orders` CUSTOMER List current
+customer's orders
 
-  POST              `/payments/payhere/notify`            PayHere server    Receive and
-                                                          callback          verify provider
-                                                                            notification
-  POST              `/orders/:orderId/cancel`             Owner / ADMIN     Cancel pending
-                                                                            payment and
-                                                                            release reservation
-  GET               `/admin/reconciliations`              ADMIN             List late-payment
-                                                                            review records
-  PATCH             `/admin/reconciliations/:id`          ADMIN             Resolve reviewed
-                                                                            reconciliation
-  -------------------------------------------------------------------------------------------
+GET `/orders/:orderId` Owner / ADMIN Order details
+
+POST `/orders/:orderId/payment-attempts` Owner Start a payment
+attempt
+
+GET `/orders/:orderId/payment-status` Owner / ADMIN Read current
+payment/order
+status
+
+POST `/payments/payhere/notify` PayHere server Receive and
+callback verify provider
+notification
+POST `/orders/:orderId/cancel` Owner / ADMIN Cancel pending
+payment and
+release reservation
+GET `/admin/reconciliations` ADMIN List late-payment
+review records
+PATCH `/admin/reconciliations/:id` ADMIN Resolve reviewed
+reconciliation
+-------------------------------------------------------------------------------------------
 
 The callback endpoint is not a browser-authenticated customer endpoint.
 It must verify the provider notification using PayHere's documented
@@ -195,7 +305,7 @@ unique index on `PENDING` attempts. Terminal attempts remain in history.
 
 ## 5. Example create-order request
 
-``` json
+```json
 {
   "dealId": "d6a5c0e0-0000-4000-8000-000000000001",
   "quantity": 1
@@ -219,7 +329,7 @@ endpoint.
 
 ## 6. Example create-order response
 
-``` json
+```json
 {
   "data": {
     "orderId": "c4d3f2a1-0000-4000-8000-000000000001",
@@ -234,7 +344,7 @@ endpoint.
 
 ## 7. Example payment-attempt response
 
-``` json
+```json
 {
   "data": {
     "paymentAttemptId": "a1b2c3d4-0000-4000-8000-000000000001",
@@ -255,24 +365,24 @@ provider fields in the application.
 
 ## 8. API behavior requirements
 
--   Use DTO validation at the boundary.
--   Reject unknown or invalid fields where appropriate.
--   Add pagination to list endpoints.
--   Use a stable error format.
--   Require `Idempotency-Key` for order creation and enforce the
-    `(userId, operation, key)` uniqueness rule in the database.
--   Do not use a user-provided amount as the payment amount. Calculate
-    from the stored order snapshot.
--   Payment callbacks must be idempotent and auditable.
--   Add OpenAPI/Swagger documentation.
--   Customer cancellation is allowed only for `PENDING_PAYMENT` and an
-    `ACTIVE` reservation; it releases the reservation once and cancels
-    pending attempts.
--   Admin reconciliation endpoints are admin-only. A resolution must
-    include a documented status and sanitized audit notes. Resolution
-    status values are `REFUND_APPROVED`, `REFUND_COMPLETED`, and
-    `CLOSED_NO_ACTION`; no reconciliation resolution may create stock or
-    directly mark an order paid.
+- Use DTO validation at the boundary.
+- Reject unknown or invalid fields where appropriate.
+- Add pagination to list endpoints.
+- Use a stable error format.
+- Require `Idempotency-Key` for order creation and enforce the
+  `(userId, operation, key)` uniqueness rule in the database.
+- Do not use a user-provided amount as the payment amount. Calculate
+  from the stored order snapshot.
+- Payment callbacks must be idempotent and auditable.
+- Add OpenAPI/Swagger documentation.
+- Customer cancellation is allowed only for `PENDING_PAYMENT` and an
+  `ACTIVE` reservation; it releases the reservation once and cancels
+  pending attempts.
+- Admin reconciliation endpoints are admin-only. A resolution must
+  include a documented status and sanitized audit notes. Resolution
+  status values are `REFUND_APPROVED`, `REFUND_COMPLETED`, and
+  `CLOSED_NO_ACTION`; no reconciliation resolution may create stock or
+  directly mark an order paid.
 
 ## 9. PayHere integration details deferred until official review
 

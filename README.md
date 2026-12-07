@@ -5,34 +5,37 @@ NestJS, PostgreSQL, Prisma, RabbitMQ, Redis, and Next.js.
 
 ## Documentation index
 
-  ----------------------------------------------------------------------------
-  Document                                 Purpose
-  ---------------------------------------- -----------------------------------
-  `01-product-requirements.md`             Product scope, actors, features,
-                                           business rules, acceptance criteria
+---
 
-  `02-system-architecture.md`              Services, boundaries,
-                                           infrastructure, communication
-                                           patterns
+Document Purpose
 
-  `03-domain-and-database-design.md`       Entities, ownership, relationships,
-                                           invariants, indexes
+---
 
-  `04-api-contracts.md`                    Initial REST API surface and
-                                           request/response conventions
+`01-product-requirements.md` Product scope, actors, features,
+business rules, acceptance criteria
 
-  `05-event-contracts.md`                  RabbitMQ events, delivery
-                                           guarantees, idempotency
+`02-system-architecture.md` Services, boundaries,
+infrastructure, communication
+patterns
 
-  `06-workflows-and-failure-handling.md`   Order/payment/reservation workflows
-                                           and failure scenarios
+`03-domain-and-database-design.md` Entities, ownership, relationships,
+invariants, indexes
 
-  `07-development-roadmap.md`              Implementation phases, testing,
-                                           definition of done
+`04-api-contracts.md` Initial REST API surface and
+request/response conventions
 
-  `08-ai-development-instructions.md`      Instructions for Claude Code and
-                                           Codex
-  ----------------------------------------------------------------------------
+`05-event-contracts.md` RabbitMQ events, delivery
+guarantees, idempotency
+
+`06-workflows-and-failure-handling.md` Order/payment/reservation workflows
+and failure scenarios
+
+`07-development-roadmap.md` Implementation phases, testing,
+definition of done
+
+`08-ai-development-instructions.md` Instructions for Claude Code and
+Codex
+----------------------------------------------------------------------------
 
 ## Project goal
 
@@ -67,18 +70,18 @@ documentation. The specifications do not invent provider behavior.
 
 ## Core technical decisions
 
--   Backend: NestJS + TypeScript
--   Frontend: Next.js + TypeScript + Tailwind CSS
--   Primary database: PostgreSQL + Prisma
--   Messaging: RabbitMQ
--   Cache / rate limiting / short-lived coordination: Redis
--   Payment: PayHere Sandbox
--   Email testing: Mailtrap (or another SMTP sandbox)
--   Local infrastructure: Docker Compose
--   Testing: Jest for unit tests; Supertest for API-level tests as public
-    routes are implemented
--   Initial deployment: local development first; cloud deployment later
--   API documentation: NestJS Swagger/OpenAPI
+- Backend: NestJS + TypeScript
+- Frontend: Next.js + TypeScript + Tailwind CSS
+- Primary database: PostgreSQL + Prisma
+- Messaging: RabbitMQ
+- Cache / rate limiting / short-lived coordination: Redis
+- Payment: PayHere Sandbox
+- Email testing: Mailtrap (or another SMTP sandbox)
+- Local infrastructure: Docker Compose
+- Testing: Jest for unit tests; Supertest for API-level tests as public
+  routes are implemented
+- Initial deployment: local development first; cloud deployment later
+- API documentation: NestJS Swagger/OpenAPI
 
 ## Architecture principle
 
@@ -102,7 +105,17 @@ Requirements: Node.js 22.22.3 or later in the 22.x line (or 24.15.0 or
 later in the 24.x line), npm 10+, and Docker Compose v2.
 
 1. Copy `.env.example` to `.env`. These values are for local development
-   only; never use them in a shared or deployed environment.
+   only; never use them in a shared or deployed environment. Generate a
+   unique access-token key and put it in `ACCESS_TOKEN_SECRET`. Set
+   `AUTH_ALLOWED_ORIGINS` to the exact frontend origin(s), comma-separated:
+
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+   ```
+
+   The Order Service refuses to start without these settings. The local
+   example allows `http://localhost:3000`.
+
 2. Install dependencies with `npm ci`.
 3. Start local dependencies with `docker compose up -d`.
 4. Run checks with `npm run verify`.
@@ -123,7 +136,7 @@ later in the 24.x line), npm 10+, and Docker Compose v2.
 6. After applying the Order Service migrations, provision the initial
    administrator by setting `INITIAL_ADMIN_EMAIL` and
    `INITIAL_ADMIN_PASSWORD` in your local `.env`. Use a password of
-   at least 15 characters; the seed hashes it with Argon2id and never
+   15 to 128 characters; the seed hashes it with Argon2id and never
    logs it. After provisioning, remove the password from `.env`. The
    operation is idempotent: an existing administrator is left unchanged,
    and an existing customer account is not promoted.
