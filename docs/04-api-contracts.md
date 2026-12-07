@@ -150,6 +150,30 @@ in plaintext. The Order Service stores its SHA-256 hash in
 Configure `ACCESS_TOKEN_SECRET` with at least 32 random bytes. Keep it
 separate from database credentials and do not commit it. Apply login rate
 limiting at the API Gateway before exposing this route publicly.
+The browser `Origin` must exactly match a configured
+`AUTH_ALLOWED_ORIGINS` value; requests with missing or unapproved origins
+are rejected.
+
+### Refresh
+
+`POST /api/v1/auth/refresh`
+
+The request has no JSON body. It requires the `refresh_token` HttpOnly
+cookie and an `Origin` header exactly matching one of the configured
+`AUTH_ALLOWED_ORIGINS`. Missing or unapproved origins are rejected.
+
+On success, return `200 OK` with the newly issued access token in the
+standard login response shape and rotate the `refresh_token` cookie. The
+new opaque credential is generated from cryptographically secure random
+bytes; only its SHA-256 hash is stored. Its refresh-session row keeps the
+same `familyId`, and the previous row becomes `ROTATED` with a link to
+its replacement. Both credentials use a seven-day expiry from issuance.
+
+Missing, malformed, unknown, or expired credentials return the same
+`401 Unauthorized` response. Reuse of a rotated or revoked credential
+revokes all active sessions in its family. Rotation uses a conditional
+database update so concurrent use cannot create multiple valid successors;
+clients should avoid parallel refresh requests.
 
 Refresh sessions use opaque rotating refresh credentials. The refresh
 endpoint accepts the refresh credential and returns a new short-lived

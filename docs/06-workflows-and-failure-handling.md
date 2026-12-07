@@ -209,9 +209,12 @@ On refresh:
 4. issue a short-lived access token.
 
 If a previously rotated or revoked credential is reused, revoke every
-`ACTIVE` session in that family and record reuse. Logout revokes the
-presented refresh session. Password reset, administrator security action,
-or account closure may revoke all active sessions for the user.
+`ACTIVE` session in that family and update the presented session's
+`lastUsedAt` as the reuse observation. Rotation uses a conditional update
+inside a database transaction; a concurrent request that loses the claim
+is treated as reuse and revokes the family. Logout revokes the presented
+refresh session. Password reset, administrator security action, or
+account closure may revoke all active sessions for the user.
 
 Refresh credentials are transported through an `HttpOnly`, `Secure`
 cookie with appropriately configured `SameSite` and path settings.

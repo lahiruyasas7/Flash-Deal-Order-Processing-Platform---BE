@@ -106,13 +106,15 @@ later in the 24.x line), npm 10+, and Docker Compose v2.
 
 1. Copy `.env.example` to `.env`. These values are for local development
    only; never use them in a shared or deployed environment. Generate a
-   unique access-token key and put it in `ACCESS_TOKEN_SECRET`:
+   unique access-token key and put it in `ACCESS_TOKEN_SECRET`. Set
+   `AUTH_ALLOWED_ORIGINS` to the exact frontend origin(s), comma-separated:
 
    ```powershell
    node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
    ```
 
-   The Order Service refuses to start without this secret.
+   The Order Service refuses to start without these settings. The local
+   example allows `http://localhost:3000`.
 
 2. Install dependencies with `npm ci`.
 3. Start local dependencies with `docker compose up -d`.
