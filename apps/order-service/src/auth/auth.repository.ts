@@ -47,6 +47,7 @@ export interface AuthRepository {
   rotateRefreshSession(
     input: RotateRefreshSessionInput,
   ): Promise<RotateRefreshSessionResult>;
+  revokeRefreshSession(tokenHash: string, revokedAt: Date): Promise<void>;
 }
 
 export const AUTH_REPOSITORY = Symbol('AUTH_REPOSITORY');

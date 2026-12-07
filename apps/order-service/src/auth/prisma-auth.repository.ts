@@ -153,6 +153,24 @@ export class PrismaAuthRepository implements AuthRepository {
     });
   }
 
+  async revokeRefreshSession(
+    tokenHash: string,
+    revokedAt: Date,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (transaction) => {
+      const session = await transaction.refreshSession.findUnique({
+        where: { refreshTokenHash: tokenHash },
+        select: { familyId: true },
+      });
+
+      if (!session) {
+        return;
+      }
+
+      await this.revokeRefreshFamily(transaction, session.familyId, revokedAt);
+    });
+  }
+
   private async revokeRefreshFamily(
     transaction: Prisma.TransactionClient,
     familyId: string,

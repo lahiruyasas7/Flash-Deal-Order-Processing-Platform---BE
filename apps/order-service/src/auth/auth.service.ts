@@ -136,4 +136,15 @@ export class AuthService {
       user: rotation.user,
     };
   }
+
+  async logout(refreshCredential: string | undefined): Promise<void> {
+    if (!refreshCredential) {
+      return;
+    }
+
+    await this.repository.revokeRefreshSession(
+      hashRefreshCredential(refreshCredential),
+      new Date(),
+    );
+  }
 }

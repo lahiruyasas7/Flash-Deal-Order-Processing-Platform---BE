@@ -93,6 +93,27 @@ export class AuthController {
     }
   }
 
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(AllowedOriginGuard)
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    response.setHeader('Cache-Control', 'no-store');
+
+    const cookieResult = refreshCredentialSchema.safeParse(
+      request.cookies?.[REFRESH_COOKIE_NAME],
+    );
+    try {
+      if (cookieResult.success) {
+        await this.authService.logout(cookieResult.data);
+      }
+    } finally {
+      this.clearRefreshCookie(response);
+    }
+  }
+
   private refreshCookieOptions(): CookieOptions {
     return {
       httpOnly: true,
