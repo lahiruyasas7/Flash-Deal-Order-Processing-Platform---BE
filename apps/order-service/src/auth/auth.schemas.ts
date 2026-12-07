@@ -23,5 +23,7 @@ export const loginRequestSchema = z
   })
   .strict();
 
+export const refreshCredentialSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
 export type RegisterRequest = z.output<typeof registerRequestSchema>;
 export type LoginRequest = z.output<typeof loginRequestSchema>;

@@ -13,6 +13,7 @@ import type { LoginRequest, RegisterRequest } from './auth.schemas.js';
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
+const INVALID_REFRESH_MESSAGE = 'Invalid or expired refresh credential.';
 
 interface AccessTokenClaims {
   sub: string;
@@ -30,6 +31,10 @@ function isUniqueConstraintViolation(error: unknown): boolean {
     'code' in error &&
     error.code === 'P2002'
   );
+}
+
+function hashRefreshCredential(refreshCredential: string): string {
+  return createHash('sha256').update(refreshCredential).digest('hex');
 }
 
 @Injectable()
@@ -73,9 +78,7 @@ export class AuthService {
     }
 
     const refreshCredential = randomBytes(32).toString('base64url');
-    const refreshTokenHash = createHash('sha256')
-      .update(refreshCredential)
-      .digest('hex');
+    const refreshTokenHash = hashRefreshCredential(refreshCredential);
     const refreshExpiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
     const familyId = randomUUID();
 
@@ -101,6 +104,36 @@ export class AuthService {
         email: user.email,
         role: user.role,
       },
+    };
+  }
+
+  async refresh(refreshCredential: string) {
+    const now = new Date();
+    const nextRefreshCredential = randomBytes(32).toString('base64url');
+    const nextRefreshExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
+    const rotation = await this.repository.rotateRefreshSession({
+      currentTokenHash: hashRefreshCredential(refreshCredential),
+      nextSessionId: randomUUID(),
+      nextTokenHash: hashRefreshCredential(nextRefreshCredential),
+      now,
+      nextExpiresAt: nextRefreshExpiresAt,
+    });
+
+    if (rotation.status !== 'rotated') {
+      throw new UnauthorizedException(INVALID_REFRESH_MESSAGE);
+    }
+
+    const accessToken = await this.jwtService.signAsync({
+      sub: rotation.user.id,
+      role: rotation.user.role,
+    });
+
+    return {
+      accessToken,
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      refreshCredential: nextRefreshCredential,
+      refreshExpiresAt: nextRefreshExpiresAt,
+      user: rotation.user,
     };
   }
 }

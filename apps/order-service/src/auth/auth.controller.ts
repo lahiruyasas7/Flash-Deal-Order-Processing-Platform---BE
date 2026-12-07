@@ -5,13 +5,18 @@ import {
   HttpStatus,
   Post,
   Res,
+  Req,
+  UseGuards,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import type { AppEnvironment } from '../config/environment.validation.js';
+import { AllowedOriginGuard } from './allowed-origin.guard.js';
 import { AuthService } from './auth.service.js';
 import {
   loginRequestSchema,
+  refreshCredentialSchema,
   registerRequestSchema,
   type LoginRequest,
   type RegisterRequest,
@@ -38,6 +43,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(AllowedOriginGuard)
   async login(
     @Body(new ZodValidationPipe(loginRequestSchema))
     input: LoginRequest,
@@ -47,13 +53,64 @@ export class AuthController {
 
     response.setHeader('Cache-Control', 'no-store');
     response.cookie(REFRESH_COOKIE_NAME, result.refreshCredential, {
+      ...this.refreshCookieOptions(),
+      expires: result.refreshExpiresAt,
+    });
+
+    return this.accessTokenResponse(result);
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AllowedOriginGuard)
+  async refresh(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.setHeader('Cache-Control', 'no-store');
+
+    const cookieResult = refreshCredentialSchema.safeParse(
+      request.cookies?.[REFRESH_COOKIE_NAME],
+    );
+    if (!cookieResult.success) {
+      this.clearRefreshCookie(response);
+      throw new UnauthorizedException('Invalid or expired refresh credential.');
+    }
+
+    try {
+      const result = await this.authService.refresh(cookieResult.data);
+      response.cookie(REFRESH_COOKIE_NAME, result.refreshCredential, {
+        ...this.refreshCookieOptions(),
+        expires: result.refreshExpiresAt,
+      });
+      return this.accessTokenResponse(result);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        this.clearRefreshCookie(response);
+      }
+
+      throw error;
+    }
+  }
+
+  private refreshCookieOptions(): CookieOptions {
+    return {
       httpOnly: true,
       secure: this.config.get('NODE_ENV') !== 'development',
       sameSite: 'lax',
       path: '/api/v1/auth',
-      expires: result.refreshExpiresAt,
-    });
+    };
+  }
 
+  private clearRefreshCookie(response: Response): void {
+    response.clearCookie(REFRESH_COOKIE_NAME, this.refreshCookieOptions());
+  }
+
+  private accessTokenResponse(result: {
+    accessToken: string;
+    expiresIn: number;
+    user: { id: string; email: string; role: string };
+  }) {
     return {
       data: {
         accessToken: result.accessToken,

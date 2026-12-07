@@ -15,11 +15,27 @@ export interface LoginUser {
 }
 
 export interface NewRefreshSession {
+  id?: string;
   userId: string;
   refreshTokenHash: string;
   familyId: string;
   expiresAt: Date;
 }
+
+export interface RotateRefreshSessionInput {
+  currentTokenHash: string;
+  nextSessionId: string;
+  nextTokenHash: string;
+  now: Date;
+  nextExpiresAt: Date;
+}
+
+export type RotateRefreshSessionResult =
+  | {
+      status: 'rotated';
+      user: Pick<LoginUser, 'id' | 'email' | 'role'>;
+    }
+  | { status: 'invalid' | 'reused' };
 
 export interface AuthRepository {
   createCustomer(
@@ -28,6 +44,9 @@ export interface AuthRepository {
   ): Promise<RegisteredCustomer>;
   findUserForLogin(email: string): Promise<LoginUser | null>;
   createRefreshSession(session: NewRefreshSession): Promise<void>;
+  rotateRefreshSession(
+    input: RotateRefreshSessionInput,
+  ): Promise<RotateRefreshSessionResult>;
 }
 
 export const AUTH_REPOSITORY = Symbol('AUTH_REPOSITORY');
