@@ -175,6 +175,23 @@ revokes all active sessions in its family. Rotation uses a conditional
 database update so concurrent use cannot create multiple valid successors;
 clients should avoid parallel refresh requests.
 
+### Logout
+
+`POST /api/v1/auth/logout`
+
+The request has no JSON body. It requires an `Origin` header exactly
+matching a configured `AUTH_ALLOWED_ORIGINS` value. The refresh cookie is
+used to identify the login family; the access JWT is not required.
+
+The endpoint returns `204 No Content` and clears the `refresh_token`
+cookie. When the cookie identifies a session, all active refresh sessions
+in that login family are revoked, including a successor created by a
+concurrent refresh. Missing, malformed, or unknown credentials are
+handled idempotently: no session is changed, but the cookie is cleared
+and the endpoint still returns `204`. A known expired, rotated, or
+revoked session still identifies its family for logout. Database failures
+are not suppressed.
+
 Refresh sessions use opaque rotating refresh credentials. The refresh
 endpoint accepts the refresh credential and returns a new short-lived
 access token plus a newly rotated refresh credential. The previous

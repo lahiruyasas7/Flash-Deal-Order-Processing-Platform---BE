@@ -213,8 +213,10 @@ If a previously rotated or revoked credential is reused, revoke every
 `lastUsedAt` as the reuse observation. Rotation uses a conditional update
 inside a database transaction; a concurrent request that loses the claim
 is treated as reuse and revokes the family. Logout revokes the presented
-refresh session. Password reset, administrator security action, or
-account closure may revoke all active sessions for the user.
+login family so a concurrent refresh cannot leave a successor active.
+Unknown logout credentials are a no-op, while the cookie is still cleared.
+Password reset, administrator security action, or account closure may
+revoke all active sessions for the user.
 
 Refresh credentials are transported through an `HttpOnly`, `Secure`
 cookie with appropriately configured `SameSite` and path settings.
