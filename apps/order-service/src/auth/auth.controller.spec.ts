@@ -144,4 +144,87 @@ describe('AuthController login response', () => {
       }),
     );
   });
+
+  it('revokes the presented refresh session and clears its cookie on logout', async () => {
+    const logout = jest.fn(async () => undefined);
+    const clearCookie = jest.fn();
+    const setHeader = jest.fn();
+    const controller = new AuthController(
+      { logout } as never,
+      { get: () => 'production' } as never,
+    );
+
+    await expect(
+      controller.logout(
+        {
+          cookies: { refresh_token: 'C'.repeat(43) },
+        } as unknown as Request,
+        { clearCookie, setHeader } as unknown as Response,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(logout).toHaveBeenCalledWith('C'.repeat(43));
+    expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(clearCookie).toHaveBeenCalledWith('refresh_token', {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/api/v1/auth',
+    });
+  });
+
+  it.each([undefined, 'malformed'])(
+    'clears the cookie idempotently when logout has no valid credential: %s',
+    async (credential) => {
+      const logout = jest.fn(async () => undefined);
+      const clearCookie = jest.fn();
+      const controller = new AuthController(
+        { logout } as never,
+        { get: () => 'development' } as never,
+      );
+
+      await expect(
+        controller.logout(
+          {
+            cookies: credential ? { refresh_token: credential } : {},
+          } as unknown as Request,
+          { clearCookie, setHeader: jest.fn() } as unknown as Response,
+        ),
+      ).resolves.toBeUndefined();
+
+      expect(logout).not.toHaveBeenCalled();
+      expect(clearCookie).toHaveBeenCalledWith(
+        'refresh_token',
+        expect.objectContaining({
+          httpOnly: true,
+          secure: false,
+          sameSite: 'lax',
+          path: '/api/v1/auth',
+        }),
+      );
+    },
+  );
+
+  it('clears the cookie even when session revocation fails and propagates the failure', async () => {
+    const persistenceError = new Error('database unavailable');
+    const logout = jest.fn(async () => {
+      throw persistenceError;
+    });
+    const clearCookie = jest.fn();
+    const controller = new AuthController(
+      { logout } as never,
+      { get: () => 'development' } as never,
+    );
+
+    await expect(
+      controller.logout(
+        {
+          cookies: { refresh_token: 'C'.repeat(43) },
+        } as unknown as Request,
+        { clearCookie, setHeader: jest.fn() } as unknown as Response,
+      ),
+    ).rejects.toBe(persistenceError);
+
+    expect(clearCookie).toHaveBeenCalled();
+  });
 });

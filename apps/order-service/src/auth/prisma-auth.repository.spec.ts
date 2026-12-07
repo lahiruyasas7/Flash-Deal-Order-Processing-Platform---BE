@@ -146,4 +146,53 @@ describe('PrismaAuthRepository refresh rotation', () => {
       data: { status: 'REVOKED', revokedAt: now },
     });
   });
+
+  it('revokes active sessions in the matching family on logout', async () => {
+    const findUnique = jest.fn(async () => ({
+      familyId: currentSession.familyId,
+    }));
+    const updateMany = jest.fn(async () => ({ count: 1 }));
+    const transaction = {
+      refreshSession: { findUnique, updateMany },
+    };
+    const repository = new PrismaAuthRepository({
+      $transaction: async (
+        callback: (tx: typeof transaction) => Promise<unknown>,
+      ) => callback(transaction),
+    } as never);
+
+    await repository.revokeRefreshSession('presented-hash', now);
+
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { refreshTokenHash: 'presented-hash' },
+      select: { familyId: true },
+    });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        familyId: currentSession.familyId,
+        status: 'ACTIVE',
+      },
+      data: {
+        status: 'REVOKED',
+        revokedAt: now,
+      },
+    });
+  });
+
+  it('does not revoke any sessions when the credential is unknown', async () => {
+    const findUnique = jest.fn(async () => null);
+    const updateMany = jest.fn(async () => ({ count: 0 }));
+    const transaction = {
+      refreshSession: { findUnique, updateMany },
+    };
+    const repository = new PrismaAuthRepository({
+      $transaction: async (
+        callback: (tx: typeof transaction) => Promise<unknown>,
+      ) => callback(transaction),
+    } as never);
+
+    await repository.revokeRefreshSession('unknown-hash', now);
+
+    expect(updateMany).not.toHaveBeenCalled();
+  });
 });

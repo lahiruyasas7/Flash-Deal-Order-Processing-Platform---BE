@@ -27,6 +27,7 @@ describe('AuthService', () => {
     findUserForLogin: async () => null,
     createRefreshSession: async () => undefined,
     rotateRefreshSession: async () => ({ status: 'invalid' }),
+    revokeRefreshSession: async () => undefined,
     ...overrides,
   });
   const passwordHasher = {
@@ -282,4 +283,51 @@ describe('AuthService', () => {
       });
     },
   );
+
+  it('hashes the presented logout credential before revoking its active session', async () => {
+    const revokeRefreshSession =
+      jest.fn<AuthRepository['revokeRefreshSession']>();
+    revokeRefreshSession.mockResolvedValue(undefined);
+    const service = new AuthService(
+      makeRepository({ revokeRefreshSession }),
+      passwordHasher,
+      jwtService,
+    );
+    const credential = 'C'.repeat(43);
+
+    await expect(service.logout(credential)).resolves.toBeUndefined();
+    expect(revokeRefreshSession).toHaveBeenCalledWith(
+      createHash('sha256').update(credential).digest('hex'),
+      expect.any(Date),
+    );
+  });
+
+  it('does not access persistence when logout has no credential', async () => {
+    const revokeRefreshSession =
+      jest.fn<AuthRepository['revokeRefreshSession']>();
+    revokeRefreshSession.mockResolvedValue(undefined);
+    const service = new AuthService(
+      makeRepository({ revokeRefreshSession }),
+      passwordHasher,
+      jwtService,
+    );
+
+    await expect(service.logout(undefined)).resolves.toBeUndefined();
+    expect(revokeRefreshSession).not.toHaveBeenCalled();
+  });
+
+  it('surfaces persistence failures during logout', async () => {
+    const persistenceError = new Error('database unavailable');
+    const service = new AuthService(
+      makeRepository({
+        revokeRefreshSession: async () => {
+          throw persistenceError;
+        },
+      }),
+      passwordHasher,
+      jwtService,
+    );
+
+    await expect(service.logout('C'.repeat(43))).rejects.toBe(persistenceError);
+  });
 });
