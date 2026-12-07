@@ -27,6 +27,7 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "argon2": "^0.44.0",
+    "cookie-parser": "^1.4.7",
     "dotenv": "^18.0.10",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
@@ -35,6 +36,7 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
+    "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "prisma": "^7.10.1",
     "ts-node": "^10.9.2",
