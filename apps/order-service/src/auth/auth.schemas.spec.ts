@@ -3,6 +3,7 @@ import {
   loginRequestSchema,
   normalizedEmailSchema,
   passwordSchema,
+  refreshCredentialSchema,
   registerRequestSchema,
 } from './auth.schemas.js';
 import { ZodValidationPipe } from './zod-validation.pipe.js';
@@ -62,5 +63,11 @@ describe('registration request validation', () => {
         password: '',
       }),
     ).toThrow();
+  });
+
+  it('accepts only the opaque refresh credential format in the cookie', () => {
+    expect(refreshCredentialSchema.parse('A'.repeat(43))).toBe('A'.repeat(43));
+    expect(() => refreshCredentialSchema.parse('invalid')).toThrow();
+    expect(() => refreshCredentialSchema.parse('A'.repeat(44))).toThrow();
   });
 });

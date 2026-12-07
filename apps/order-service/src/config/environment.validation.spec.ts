@@ -6,6 +6,7 @@ describe('validateEnvironment', () => {
     ORDER_DATABASE_URL:
       'postgresql://user:password@localhost:5432/order_service',
     ACCESS_TOKEN_SECRET: 'local-development-secret-32-bytes-minimum',
+    AUTH_ALLOWED_ORIGINS: 'http://localhost:3000',
   };
 
   it('applies defaults and accepts the Order Service database URL', () => {
@@ -14,6 +15,7 @@ describe('validateEnvironment', () => {
       PORT: 3001,
       ORDER_DATABASE_URL: validEnvironment.ORDER_DATABASE_URL,
       ACCESS_TOKEN_SECRET: validEnvironment.ACCESS_TOKEN_SECRET,
+      AUTH_ALLOWED_ORIGINS: ['http://localhost:3000'],
     });
   });
 
@@ -45,6 +47,28 @@ describe('validateEnvironment', () => {
     expect(() =>
       validateEnvironment({
         ORDER_DATABASE_URL: validEnvironment.ORDER_DATABASE_URL,
+      }),
+    ).toThrow();
+  });
+
+  it('accepts a comma-separated origin list and rejects unsafe origins', () => {
+    expect(
+      validateEnvironment({
+        ...validEnvironment,
+        AUTH_ALLOWED_ORIGINS: 'http://localhost:3000, https://app.example.com',
+      }).AUTH_ALLOWED_ORIGINS,
+    ).toEqual(['http://localhost:3000', 'https://app.example.com']);
+
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        AUTH_ALLOWED_ORIGINS: 'http://app.example.com/path',
+      }),
+    ).toThrow();
+    expect(() =>
+      validateEnvironment({
+        ...validEnvironment,
+        AUTH_ALLOWED_ORIGINS: 'https://app.example.com/',
       }),
     ).toThrow();
   });

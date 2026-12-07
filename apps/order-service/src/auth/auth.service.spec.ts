@@ -26,6 +26,7 @@ describe('AuthService', () => {
     createCustomer: async () => customer,
     findUserForLogin: async () => null,
     createRefreshSession: async () => undefined,
+    rotateRefreshSession: async () => ({ status: 'invalid' }),
     ...overrides,
   });
   const passwordHasher = {
@@ -209,4 +210,76 @@ describe('AuthService', () => {
 
     expect(wrongPasswordError).toMatchObject(invalidCredentials);
   });
+
+  it('rotates a refresh credential and stores only its hash', async () => {
+    const rotateRefreshSession =
+      jest.fn<AuthRepository['rotateRefreshSession']>();
+    rotateRefreshSession.mockResolvedValue({
+      status: 'rotated',
+      user: {
+        id: customer.id,
+        email: customer.email,
+        role: customer.role,
+      },
+    });
+    const signAsync = jest.fn(async (payload: { sub: string; role: string }) =>
+      payload.sub ? 'refreshed.access.token' : '',
+    );
+    const service = new AuthService(
+      makeRepository({ rotateRefreshSession }),
+      passwordHasher,
+      { signAsync },
+    );
+    const currentCredential = 'C'.repeat(43);
+    const before = Date.now();
+
+    const result = await service.refresh(currentCredential);
+
+    expect(rotateRefreshSession).toHaveBeenCalledTimes(1);
+    const rotation = rotateRefreshSession.mock.calls[0][0];
+    expect(rotation.currentTokenHash).toBe(
+      createHash('sha256').update(currentCredential).digest('hex'),
+    );
+    expect(rotation.nextTokenHash).toBe(
+      createHash('sha256').update(result.refreshCredential).digest('hex'),
+    );
+    expect(rotation.nextTokenHash).not.toBe(result.refreshCredential);
+    expect(rotation.nextSessionId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(rotation.nextExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      before + 7 * 24 * 60 * 60 * 1000,
+    );
+    expect(signAsync).toHaveBeenCalledWith({
+      sub: customer.id,
+      role: customer.role,
+    });
+    expect(result.accessToken).toBe('refreshed.access.token');
+    expect(result.user).toEqual({
+      id: customer.id,
+      email: customer.email,
+      role: customer.role,
+    });
+  });
+
+  it.each(['invalid', 'reused'] as const)(
+    'rejects a refresh result marked %s',
+    async (status) => {
+      const service = new AuthService(
+        makeRepository({
+          rotateRefreshSession: async () => ({ status }),
+        }),
+        passwordHasher,
+        jwtService,
+      );
+
+      await expect(service.refresh('C'.repeat(43))).rejects.toMatchObject({
+        status: 401,
+        response: {
+          statusCode: 401,
+          message: 'Invalid or expired refresh credential.',
+        },
+      });
+    },
+  );
 });

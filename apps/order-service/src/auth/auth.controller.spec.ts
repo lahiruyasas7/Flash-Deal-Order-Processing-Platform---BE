@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthController } from './auth.controller.js';
 
 describe('AuthController login response', () => {
@@ -54,5 +54,94 @@ describe('AuthController login response', () => {
       },
     });
     expect(JSON.stringify(result)).not.toContain('opaque-refresh-secret');
+  });
+
+  it('rotates the cookie without returning the refresh credential in JSON', async () => {
+    const expiresAt = new Date('2026-12-05T00:00:00.000Z');
+    const refresh = jest.fn(async () => ({
+      accessToken: 'refreshed.access.token',
+      expiresIn: 900,
+      refreshCredential: 'B'.repeat(43),
+      refreshExpiresAt: expiresAt,
+      user: {
+        id: 'b6dd2ad4-8f02-4496-a53c-6c2c82f81b5a',
+        email: 'customer@example.com',
+        role: 'CUSTOMER' as const,
+      },
+    }));
+    const cookie = jest.fn();
+    const clearCookie = jest.fn();
+    const setHeader = jest.fn();
+    const controller = new AuthController(
+      { refresh } as never,
+      { get: () => 'development' } as never,
+    );
+
+    const result = await controller.refresh(
+      {
+        cookies: { refresh_token: 'A'.repeat(43) },
+      } as unknown as Request,
+      { cookie, clearCookie, setHeader } as unknown as Response,
+    );
+
+    expect(refresh).toHaveBeenCalledWith('A'.repeat(43));
+    expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(cookie).toHaveBeenCalledWith(
+      'refresh_token',
+      'B'.repeat(43),
+      expect.objectContaining({
+        httpOnly: true,
+        secure: false,
+        sameSite: 'lax',
+        path: '/api/v1/auth',
+        expires: expiresAt,
+      }),
+    );
+    expect(result).toEqual({
+      data: {
+        accessToken: 'refreshed.access.token',
+        tokenType: 'Bearer',
+        expiresIn: 900,
+        user: {
+          id: 'b6dd2ad4-8f02-4496-a53c-6c2c82f81b5a',
+          email: 'customer@example.com',
+          role: 'CUSTOMER',
+        },
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain('B'.repeat(43));
+    expect(clearCookie).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing refresh cookie and clears it', async () => {
+    const refresh = jest.fn();
+    const clearCookie = jest.fn();
+    const controller = new AuthController(
+      { refresh } as never,
+      { get: () => 'development' } as never,
+    );
+
+    await expect(
+      controller.refresh(
+        { cookies: {} } as unknown as Request,
+        { clearCookie, setHeader: jest.fn() } as unknown as Response,
+      ),
+    ).rejects.toMatchObject({
+      status: 401,
+      response: {
+        statusCode: 401,
+        message: 'Invalid or expired refresh credential.',
+      },
+    });
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(clearCookie).toHaveBeenCalledWith(
+      'refresh_token',
+      expect.objectContaining({
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/api/v1/auth',
+      }),
+    );
   });
 });
