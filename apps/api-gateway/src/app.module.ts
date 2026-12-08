@@ -6,10 +6,13 @@ import type { GatewayEnvironment } from './config/environment.validation.js';
 import { AuthProxyController } from './auth/auth-proxy.controller.js';
 import { AuthProxyService } from './auth/auth-proxy.service.js';
 import { HealthController } from './health.controller.js';
+import { GatewayRateLimitingModule } from './rate-limiting/rate-limiting.module.js';
+import { AuthRateLimitGuard } from './rate-limiting/auth-rate-limit.guard.js';
 
 @Module({
   imports: [
     GatewayConfigModule,
+    GatewayRateLimitingModule,
     HttpModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<GatewayEnvironment, true>) => ({
@@ -18,6 +21,6 @@ import { HealthController } from './health.controller.js';
     }),
   ],
   controllers: [HealthController, AuthProxyController],
-  providers: [AuthProxyService],
+  providers: [AuthProxyService, AuthRateLimitGuard],
 })
 export class AppModule {}

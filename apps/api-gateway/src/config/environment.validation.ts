@@ -47,6 +47,15 @@ const environmentSchema = z.object({
       }
     }, 'ORDER_SERVICE_URL must be an HTTP(S) origin without credentials or a path.')
     .transform((value) => value.replace(/\/$/, '')),
+  REDIS_URL: z
+    .string()
+    .url()
+    .refine(
+      (value) => ['redis:', 'rediss:'].includes(new URL(value).protocol),
+      {
+        message: 'REDIS_URL must use the redis:// or rediss:// protocol.',
+      },
+    ),
   AUTH_ALLOWED_ORIGINS: originsSchema,
 });
 

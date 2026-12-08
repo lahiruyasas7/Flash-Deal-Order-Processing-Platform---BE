@@ -1,4 +1,14 @@
-import { Body, Controller, Inject, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Inject,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthRateLimit } from '../rate-limiting/auth-rate-limit.decorator.js';
+import { AuthRateLimitGuard } from '../rate-limiting/auth-rate-limit.guard.js';
 import type { Request, Response } from 'express';
 import {
   AuthProxyService,
@@ -14,6 +24,7 @@ const AUTH_PATHS = {
 } as const;
 
 @Controller('api/v1/auth')
+@UseGuards(AuthRateLimitGuard)
 export class AuthProxyController {
   constructor(
     @Inject(AuthProxyService)
@@ -21,6 +32,7 @@ export class AuthProxyController {
   ) {}
 
   @Post('register')
+  @AuthRateLimit(5, 60 * 60 * 1000)
   register(
     @Req() request: Request,
     @Res() response: Response,
@@ -30,6 +42,7 @@ export class AuthProxyController {
   }
 
   @Post('login')
+  @AuthRateLimit(10, 15 * 60 * 1000)
   login(
     @Req() request: Request,
     @Res() response: Response,
@@ -39,6 +52,7 @@ export class AuthProxyController {
   }
 
   @Post('refresh')
+  @AuthRateLimit(30, 15 * 60 * 1000)
   refresh(
     @Req() request: Request,
     @Res() response: Response,
@@ -48,6 +62,7 @@ export class AuthProxyController {
   }
 
   @Post('logout')
+  @AuthRateLimit(20, 15 * 60 * 1000)
   logout(
     @Req() request: Request,
     @Res() response: Response,

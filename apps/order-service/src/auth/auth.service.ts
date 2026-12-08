@@ -4,6 +4,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { UserRole } from '../generated/prisma/client.js';
 import { AUTH_REPOSITORY, type AuthRepository } from './auth.repository.js';
@@ -41,10 +42,12 @@ function hashRefreshCredential(refreshCredential: string): string {
 export class AuthService {
   constructor(
     @Inject(AUTH_REPOSITORY) private readonly repository: AuthRepository,
+    @Inject(Argon2PasswordHasher)
     private readonly passwordHasher: Pick<
       Argon2PasswordHasher,
       'hash' | 'verify'
     >,
+    @Inject(JwtService)
     private readonly jwtService: AccessTokenSigner,
   ) {}
 
