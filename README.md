@@ -120,6 +120,9 @@ later in the 24.x line), npm 10+, and Docker Compose v2.
 
 2. Install dependencies with `npm ci`.
 3. Start local dependencies with `docker compose up -d`.
+   The Gateway uses `REDIS_URL` for shared authentication rate limits.
+   Authentication requests fail closed with `503 Service Unavailable`
+   while Redis is unavailable.
 4. Run checks with `npm run verify`.
 5. Prisma commands for the Order Service:
 
