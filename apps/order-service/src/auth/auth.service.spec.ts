@@ -1,11 +1,28 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, jest } from '@jest/globals';
 import { ConflictException } from '@nestjs/common';
+import { SELF_DECLARED_DEPS_METADATA } from '@nestjs/common/constants';
+import { JwtService } from '@nestjs/jwt';
+import { Argon2PasswordHasher } from './argon2-password-hasher.service.js';
 import { AuthService } from './auth.service.js';
 import type { AuthRepository, RegisteredCustomer } from './auth.repository.js';
 import type { LoginRequest, RegisterRequest } from './auth.schemas.js';
 
 describe('AuthService', () => {
+  it('uses runtime injection tokens for interface-typed dependencies', () => {
+    const dependencies: Array<{ index: number; param: unknown }> =
+      Reflect.getMetadata(SELF_DECLARED_DEPS_METADATA, AuthService);
+
+    expect(dependencies).toContainEqual({
+      index: 1,
+      param: Argon2PasswordHasher,
+    });
+    expect(dependencies).toContainEqual({
+      index: 2,
+      param: JwtService,
+    });
+  });
+
   const registerInput: RegisterRequest = {
     email: 'customer@example.com',
     password: 'a-valid-long-password',
