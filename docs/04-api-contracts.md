@@ -154,6 +154,17 @@ The browser `Origin` must exactly match a configured
 `AUTH_ALLOWED_ORIGINS` value; requests with missing or unapproved origins
 are rejected.
 
+The Gateway applies per-source-IP sliding-window limits to authentication
+routes: registration allows 5 requests per hour; login allows 10 per 15
+minutes; refresh allows 30 per 15 minutes; and logout allows 20 per 15
+minutes. Requests over the limit receive `429 Too Many Requests` with a
+`Retry-After` header and are not forwarded to the Order Service. Redis
+stores the shared counters. If Redis is unavailable, the Gateway fails
+closed and returns `503 Service Unavailable` for authentication requests.
+The Gateway does not trust `X-Forwarded-For` by default. When deployed
+behind a reverse proxy, configure Express to trust only the known proxy
+hops so rate limits use the client IP without accepting spoofed headers.
+
 ### Refresh
 
 `POST /api/v1/auth/refresh`

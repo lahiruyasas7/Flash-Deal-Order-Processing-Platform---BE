@@ -40,6 +40,13 @@ health/readiness endpoints as appropriate.
 Do not put order, payment, or inventory business rules in the gateway.
 Avoid turning it into a large business-logic service.
 
+Public authentication routes are forwarded to the Order Service over
+internal HTTP. The Gateway forwards only the required request headers
+(including `Cookie` and `Origin`) and passes through the upstream status,
+body, cache policy, and `Set-Cookie` headers. The Order Service URL is
+configured through `ORDER_SERVICE_URL`; do not hardcode service addresses
+or expose internal service URLs in public responses.
+
 ### Order Service
 
 Owns: - Deal management. - Inventory reservation. - Orders and order

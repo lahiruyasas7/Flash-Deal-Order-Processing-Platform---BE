@@ -1,22 +1,24 @@
 import { ConsoleLogger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import type { GatewayEnvironment } from './config/environment.validation.js';
 
 async function bootstrap(): Promise<void> {
-  const defaultPort = 3000;
-  const port = Number(process.env.PORT ?? defaultPort);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(
-      `PORT must be an integer between 1 and 65535; received ${process.env.PORT}`,
-    );
-  }
-
   const app = await NestFactory.create(AppModule, new ExpressAdapter(), {
     bufferLogs: true,
   });
   app.useLogger(new ConsoleLogger({ json: true }));
-  await app.listen(port, '127.0.0.1');
+  const config =
+    app.get<ConfigService<GatewayEnvironment, true>>(ConfigService);
+  app.enableCors({
+    origin: config.get('AUTH_ALLOWED_ORIGINS'),
+    credentials: true,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Authorization', 'Content-Type'],
+  });
+  await app.listen(config.get('PORT'), '127.0.0.1');
 }
 
 void bootstrap();
